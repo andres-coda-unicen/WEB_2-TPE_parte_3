@@ -1,10 +1,9 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { BaseDto } from './dto/dtoBase.dto';
 import { Base } from './entity/base.entity';
-import { DataSource, EntityTarget, FindManyOptions, Repository } from 'typeorm';
-import { CreateProp, CriterioProp, EditarProp, GetIdProp, GetProp, RelationKeys, RelationsKey, SelectedProp } from 'src/interface/prop_comunes.interface';
+import { DataSource, EntityTarget, FindManyOptions, FindOneOptions, Repository } from 'typeorm';
+import { CreateProp, CriterioProp, EditarProp, GetDatoProp, GetIdProp, GetProp, RelationKeys, SelectedProp } from 'src/interface/prop_comunes.interface';
 import { BaseDtoRetorno } from './dto/dtoBaseRetorno.dto';
-import { FindOneOptions } from 'typeorm/driver/mongodb/typings.js';
 import { BASE_RELACION, BASE_SELECT } from './default/base.relacion';
 
 type criterioOption = FindOneOptions | FindManyOptions;
@@ -46,9 +45,9 @@ export abstract class BaseService<
   }
 
   protected mergeSelected<T>(
-      base: SelectedProp<T> | undefined,
-      override: SelectedProp<T>
-    ): SelectedProp<T> {
+    base: SelectedProp<T> | undefined,
+    override: SelectedProp<T>
+  ): SelectedProp<T> {
     if (!base) return override;
 
     const result: any = { ...base };
@@ -76,7 +75,7 @@ export abstract class BaseService<
 
   protected crearCriterio<criterioOption>(
     { relaciones, selected, orden, where, usuarioId }: CriterioProp<T>
-  ): criterioOption{
+  ): criterioOption {
     const selectedBase: SelectedProp<T> = this.mergeSelected(selected, BASE_SELECT);
 
     const relacionBase: string[] = this.relacionesAString(relaciones);
@@ -97,7 +96,7 @@ export abstract class BaseService<
     try {
       const criterio: FindManyOptions = this.crearCriterio<FindManyOptions>({
         relaciones,
-        selected:select,
+        selected: select,
         usuarioId,
         where: { deleted: false },
         orden,
@@ -115,7 +114,7 @@ export abstract class BaseService<
     }
   }
 
-   async getDatoByIdOrFail({ id, qR, relaciones, entidadError, usuarioId, select }: GetIdProp<T>): Promise<T> {
+  async getDatoByIdOrFail({ id, qR, relaciones, entidadError, usuarioId, select }: GetIdProp<T>): Promise<T> {
     try {
       const dato: T | null = await this.getDatoById({ id, qR, relaciones, entidadError, usuarioId, select });
       if (!dato) throw new NotFoundException(`No se encontro el ${entidadError ? entidadError : 'dato'} en la base de datos`);
@@ -127,9 +126,9 @@ export abstract class BaseService<
 
   async getDatoById({ id, qR, relaciones = [], entidadError, usuarioId, select = undefined }: GetIdProp<T>): Promise<T | null> {
     try {
-      const criterio: FindOneOptions = this.crearCriterio<FindOneOptions>({
+      const criterio: FindOneOptions<T> = this.crearCriterio<FindOneOptions>({
         relaciones,
-        selected:select,
+        selected: select,
         where: { id: id },
         usuarioId,
       });
@@ -141,7 +140,27 @@ export abstract class BaseService<
 
       return await this.baseRepository.findOne(criterio);
     } catch (error) {
-      throw this.erroresService.handleExceptions(error, `Error al intentar leer el dato con id ${id} ${entidadError && `de ${entidadError}`}`)
+      throw new NotFoundException(error, `Error al intentar leer el dato con id ${id} ${entidadError && `de ${entidadError}`}`)
+    }
+  }
+
+  async getDatoByName({ dato, usuarioId, qR, relaciones, select, entidadError }: GetDatoProp<T>): Promise<T | null> {
+    try {
+      const criterio: FindOneOptions<T> = this.crearCriterio<FindOneOptions>({
+        relaciones,
+        selected:select,
+        where: { nombre: dato },
+        usuarioId,
+      });
+      if (qR) {
+        const target: EntityTarget<T> = this.baseRepository.target;
+        return await qR.manager.findOne<T>(target, criterio);
+      }
+
+      return await this.baseRepository.findOne(criterio);
+
+    } catch (error) {
+      throw new NotFoundException(error, `Error al intentar leer el dato con nombre ${dato} ${entidadError && `de ${entidadError}`}`)
     }
   }
 
