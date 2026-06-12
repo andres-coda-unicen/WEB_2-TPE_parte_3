@@ -9,6 +9,10 @@ node -v = v22.16.0
 nest -v = 11.0.10
 yarn -v = 1.22.22
 
+Decidí usar validaciones pipe para las dto, y variables de entorno para ocultar las claves de la base de datos;
+
+Cree una clase base para evitar repetir codigo, de esa clase extienden todas las entidades, salvo usuario que se maneja distinto;
+
 usar migraciones;
 
 La base de datos seguira siendo la misma de las partes anteriores del trabajo practico;
