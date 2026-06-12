@@ -1,8 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { BaseDto } from './dto/dtoBase.dto';
 import { Base } from './entity/base.entity';
-import { DataSource, EntityTarget, FindManyOptions, FindOneOptions, Repository } from 'typeorm';
-import { CreateProp, CriterioProp, EditarProp, GetDatoProp, GetIdProp, GetProp, RelationKeys, SelectedProp } from 'src/interface/prop_comunes.interface';
+import { DataSource, EntityTarget, FindManyOptions, FindOneOptions, QueryRunner, Repository } from 'typeorm';
+import { CreateElementoControllerProp, CreateProp, CriterioProp, DeletProp, EditarElementoControllerProp, EditarProp, GetDatoProp, GetIdProp, GetProp, RelationKeys, SelectedProp } from 'src/interface/prop_comunes.interface';
 import { BaseDtoRetorno } from './dto/dtoBaseRetorno.dto';
 import { BASE_RELACION, BASE_SELECT } from './default/base.relacion';
 
@@ -148,7 +148,7 @@ export abstract class BaseService<
     try {
       const criterio: FindOneOptions<T> = this.crearCriterio<FindOneOptions>({
         relaciones,
-        selected:select,
+        selected: select,
         where: { nombre: dato },
         usuarioId,
       });
@@ -164,4 +164,82 @@ export abstract class BaseService<
     }
   }
 
+  async delete({ id, qR, entidadError, usuarioId }: DeletProp): Promise<boolean> {
+    try {
+      const dato: T = await this.getDatoByIdOrFail({ id, qR, entidadError, usuarioId });
+
+      const saved = qR
+        ? await qR.manager.remove<T>(dato)
+        : await this.baseRepository.remove(dato);
+
+      if (!saved) throw new NotFoundException(`No se pudo eliminar el dato con id ${id}${entidadError ? ` de ${entidadError}` : ''}`);
+
+      return true;
+    } catch (error) {
+      throw new NotFoundException(error, `No se pudo eliminar el dato con id ${id}${entidadError ? ` de ${entidadError}` : ''}`)
+    }
+  }
+
+  async createDatoCx({ usuario, dto, entidadError }: CreateElementoControllerProp<CrearDto>): Promise<RetornoDto> {
+    const qR: QueryRunner = this.dataSource.createQueryRunner();
+    await qR.connect();
+    await qR.startTransaction();
+    try {
+      const newElemento: T = await this.createDato({ usuario, dto, qR, entidadError });
+
+      await qR.commitTransaction();
+
+      const retorno: RetornoDto = this.remplaceToReturn(newElemento);
+
+      return retorno;
+    } catch (er) {
+      await qR.rollbackTransaction();
+      throw new NotFoundException(er, `Error al intentar crear el elemento en la tabla ${entidadError}`)
+    } finally {
+      await qR.release();
+    }
+  }
+
+  async updateDatoCx({ usuario, dto, id, entidadError }: EditarElementoControllerProp<EditarDto>): Promise<RetornoDto> {
+    const qR: QueryRunner = this.dataSource.createQueryRunner();
+    await qR.connect();
+    await qR.startTransaction();
+    try {
+      const newElemento: T = await this.updateDato({ usuarioId: usuario.id, dto, qR, id, entidadError });
+
+      if (!newElemento) throw new NotFoundException(`No se pudo actualizar el elemento ${id} en ${entidadError}`);
+      await qR.commitTransaction();
+
+
+      const retorno: RetornoDto = this.remplaceToReturn(newElemento);
+
+      return retorno;
+    } catch (er) {
+      await qR.rollbackTransaction();
+      throw new NotFoundException(er, `Error al intentar actualizar el elemento en la entidad ${entidadError}`)
+    } finally {
+      await qR.release();
+    }
+  }
+
+  async getDatoCx({ qR, relaciones = [], entidadError = undefined, usuarioId, orden = undefined, select = undefined }: GetProp<T>): Promise<RetornoDto[]> {
+    try {
+      const datos: T[] = await this.getDato({ qR, usuarioId, entidadError, relaciones, orden, select });
+
+      const retorno: RetornoDto[] = datos.map(d => this.remplaceToReturn(d));
+      return retorno;
+    } catch (er) {
+      throw new NotFoundException(er, `Error al intentar leer todos los  ${entidadError} de la base de datos`)
+    }
+  }
+
+  async getDatoByIdCx({ id, qR, relaciones, entidadError, usuarioId, select }: GetIdProp<T>): Promise<RetornoDto> {
+    try {
+      const dato: T = await this.getDatoByIdOrFail({ qR, usuarioId, entidadError, relaciones, id, select });
+      const retorno: RetornoDto = this.remplaceToReturn(dato);
+      return retorno;
+    } catch (er) {
+      throw new NotFoundException(er, `Error al intentar leer todos los  ${entidadError} de la base de datos`)
+    }
+  }
 }

@@ -5,7 +5,7 @@ import { Column, Entity, PrimaryGeneratedColumn, Unique } from "typeorm";
 @Unique(['email'])
 export class Usuario {
   @PrimaryGeneratedColumn('increment')
-  id!: string;
+  id!: number;
 
   @Exclude()
   @Column({ type: 'varchar', length: 100 })
